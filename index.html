@@ -1,0 +1,1446 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Вязалочка PRO — Умный помощник</title>
+    
+    <!-- Подключение библиотек с надежных CDN -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.6.0/confetti.browser.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
+        
+        body { 
+            background-color: #fff1f2; 
+            font-family: 'Nunito', sans-serif; 
+            touch-action: manipulation;
+            overscroll-behavior: none;
+            margin: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .glass { background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); }
+
+        .mic-active {
+            animation: pulse-rose 1.5s infinite;
+            background-color: #e11d48 !important;
+            color: white !important;
+        }
+
+        @keyframes pulse-rose {
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.4); }
+            70% { box-shadow: 0 0 0 15px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+        }
+
+        .timer-blink { animation: blink 2s infinite; }
+        @keyframes blink { 50% { opacity: 0.65; } }
+
+        ::-webkit-scrollbar { width: 0px; }
+
+        .card-anim { animation: slideUp 0.3s ease-out forwards; }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .pop-up {
+            position: fixed;
+            top: 15%;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 200;
+            background: #e11d48;
+            color: white;
+            padding: 12px 26px;
+            border-radius: 99px;
+            font-weight: 900;
+            font-size: 14px;
+            white-space: nowrap;
+            box-shadow: 0 10px 25px rgba(225, 29, 72, 0.35);
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn { 
+            0% { transform: translate(-50%, -10px) scale(0.8); opacity: 0; } 
+            100% { transform: translate(-50%, 0) scale(1); opacity: 1; } 
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Хелпер для легкой тактильной вибрации на телефонах
+        const vibrate = (pattern = 30) => {
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                try { navigator.vibrate(pattern); } catch (e) {}
+            }
+        };
+
+        const Icons = {
+            Plus: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>,
+            Mic: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>,
+            Trash: () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>,
+            TrashMini: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>,
+            Play: () => <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>,
+            Pause: () => <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>,
+            Check: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>,
+            Music: () => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>,
+            Loop: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>,
+            SkipForward: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" strokeWidth="3" strokeLinecap="round"></line></svg>,
+            SkipBack: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" strokeWidth="3" strokeLinecap="round"></line></svg>,
+            Clock: () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>,
+            Crown: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"></path><circle cx="12" cy="19" r="1"></circle></svg>,
+            Calculator: () => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="16" y1="14" x2="16" y2="18"></line><path d="M16 10h.01"></path><path d="M12 10h.01"></path><path d="M8 10h.01"></path><path d="M12 14h.01"></path><path d="M8 14h.01"></path><path d="M12 18h.01"></path><path d="M8 18h.01"></path></svg>,
+            Sun: () => <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>,
+            Note: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>,
+            Repeat: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+        };
+
+        const CATEGORIES = [
+            { id: 'socks', label: 'Носки', icon: '🧦' },
+            { id: 'hats', label: 'Шапки', icon: '🧶' },
+            { id: 'shawl', label: 'Шаль', icon: '🧣' },
+            { id: 'clothing', label: 'Одежда', icon: '🧥' },
+            { id: 'other', label: 'Разное', icon: '✨' },
+        ];
+
+        const ALLOWED_FORMATS = "audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.mp4,.mov,.mkv,.avi,.3gp";
+
+        // Функция точного подсчета прошедшего времени даже после блокировки экрана
+        const getElapsedSeconds = (item, currentNow) => {
+            const base = item.timeSpent || 0;
+            if (item.isTimerRunning && item.lastStartedAt) {
+                const diff = Math.max(0, Math.floor((currentNow - item.lastStartedAt) / 1000));
+                return base + diff;
+            }
+            return base;
+        };
+
+        const App = () => {
+            // Состояние текущего времени для живого обновления таймеров в UI
+            const [now, setNow] = useState(Date.now());
+
+            //Wake Lock (Удержание экрана включенным по желанию)
+            const [wakeLockActive, setWakeLockActive] = useState(false);
+            const wakeLockRef = useRef(null);
+
+            const [projects, setProjects] = useState(() => {
+                try {
+                    const saved = localStorage.getItem('knit_app_final_v15');
+                    const parsed = saved ? JSON.parse(saved) : [];
+                    return parsed.map(p => ({
+                        ...p,
+                        timeSpent: p.timeSpent || 0,
+                        isTimerRunning: p.isTimerRunning || false,
+                        lastStartedAt: p.lastStartedAt || null,
+                        yarnInfo: p.yarnInfo || '',
+                        needleSize: p.needleSize || '',
+                        counters: (p.counters || []).map(c => ({
+                            ...c,
+                            timeSpent: c.timeSpent || 0,
+                            isTimerRunning: c.isTimerRunning || false,
+                            lastStartedAt: c.lastStartedAt || null,
+                            rapport: c.rapport || 0 // 0 = раппорт выключен
+                        }))
+                    }));
+                } catch(e) {
+                    return [];
+                }
+            });
+
+            const [completedProjects, setCompletedProjects] = useState(() => {
+                try {
+                    const saved = localStorage.getItem('knit_app_completed_v15');
+                    return saved ? JSON.parse(saved) : [];
+                } catch(e) {
+                    return [];
+                }
+            });
+            
+            const [proStatus, setProStatus] = useState(() => {
+                try {
+                    const saved = localStorage.getItem('knit_app_pro_status');
+                    if (saved) {
+                        const parsed = JSON.parse(saved);
+                        if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
+                            return { isPro: false, expiresAt: null, plan: null };
+                        }
+                        return parsed;
+                    }
+                } catch(e) {}
+                return { isPro: false, expiresAt: null, plan: null };
+            });
+
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            const [newProjName, setNewProjName] = useState('');
+            const [newProjCat, setNewProjCat] = useState('socks');
+            const [newProjYarn, setNewProjYarn] = useState('');
+            const [newProjNeedles, setNewProjNeedles] = useState('');
+            
+            const [isProModalOpen, setIsProModalOpen] = useState(false);
+            const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+            const [isGaugeModalOpen, setIsGaugeModalOpen] = useState(false);
+            const [isListening, setIsListening] = useState(false);
+            const [feedback, setFeedback] = useState('');
+            
+            // Состояние для редактирования заметок о пряже/спицах
+            const [editingNoteId, setEditingNoteId] = useState(null);
+
+            const [isPlayerOpen, setIsPlayerOpen] = useState(false);
+            const [playlist, setPlaylist] = useState([]);
+            const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
+            const [isPlaying, setIsPlaying] = useState(false);
+            const [loopMode, setLoopMode] = useState('none');
+            
+            // Состояние калькулятора плотности вязания
+            const [gaugeWidthSample, setGaugeWidthSample] = useState(10);
+            const [gaugeStitchesSample, setGaugeStitchesSample] = useState(20);
+            const [gaugeHeightSample, setGaugeHeightSample] = useState(10);
+            const [gaugeRowsSample, setGaugeRowsSample] = useState(28);
+            const [desiredWidth, setDesiredWidth] = useState(50);
+            const [desiredHeight, setDesiredHeight] = useState(60);
+
+            const [confirmModal, setConfirmModal] = useState({ isOpen: false, title: '', onConfirm: null });
+
+            const audioRef = useRef(null);
+            const projectsRef = useRef(projects);
+            const isListeningRef = useRef(isListening);
+
+            const showToast = (msg, duration = 2200) => {
+                setFeedback(msg);
+                setTimeout(() => setFeedback(''), duration);
+            };
+
+            useEffect(() => { 
+                projectsRef.current = projects; 
+                try {
+                    localStorage.setItem('knit_app_final_v15', JSON.stringify(projects));
+                } catch(e) {}
+            }, [projects]);
+
+            useEffect(() => {
+                try {
+                    localStorage.setItem('knit_app_completed_v15', JSON.stringify(completedProjects));
+                } catch(e) {}
+            }, [completedProjects]);
+
+            useEffect(() => {
+                try {
+                    localStorage.setItem('knit_app_pro_status', JSON.stringify(proStatus));
+                } catch(e) {}
+            }, [proStatus]);
+
+            useEffect(() => { isListeningRef.current = isListening; }, [isListening]);
+
+            // ГЛАВНОЕ УЛУЧШЕНИЕ ТАЙМЕРА:
+            // Таймер основан на реальном системном времени (Date.now()).
+            // Даже если телефон ушел в глубокий сон или браузер заморозил вкладку,
+            // при разблокировке экрана расчет восстановит все секунды до единой!
+            useEffect(() => {
+                const tick = () => setNow(Date.now());
+                const interval = setInterval(tick, 1000);
+                
+                // Мгновенный пересчет при возвращении из спящего режима / разблокировке телефона
+                const handleVisibilityChange = () => {
+                    if (document.visibilityState === 'visible') {
+                        setNow(Date.now());
+                        // Переактивируем WakeLock если он был включен пользователем
+                        if (wakeLockActive) requestWakeLock();
+                    }
+                };
+                document.addEventListener('visibilitychange', handleVisibilityChange);
+                window.addEventListener('focus', tick);
+
+                return () => {
+                    clearInterval(interval);
+                    document.removeEventListener('visibilitychange', handleVisibilityChange);
+                    window.removeEventListener('focus', tick);
+                };
+            }, [wakeLockActive]);
+
+            // Управление режимом "Не гасить экран" (Screen Wake Lock API)
+            const requestWakeLock = async () => {
+                try {
+                    if ('wakeLock' in navigator) {
+                        wakeLockRef.current = await navigator.wakeLock.request('screen');
+                        setWakeLockActive(true);
+                    } else {
+                        showToast('Ваш браузер не поддерживает удержание экрана');
+                    }
+                } catch (err) {
+                    setWakeLockActive(false);
+                }
+            };
+
+            const toggleWakeLock = async () => {
+                vibrate(40);
+                if (wakeLockActive) {
+                    if (wakeLockRef.current) {
+                        await wakeLockRef.current.release();
+                        wakeLockRef.current = null;
+                    }
+                    setWakeLockActive(false);
+                    showToast('Автоблокировка экрана разрешена');
+                } else {
+                    await requestWakeLock();
+                    showToast('☀️ Экран не будет гаснуть во время вязания');
+                }
+            };
+
+            // Переключение общего таймера проекта с фиксацией метки времени
+            const toggleProjectTimer = (pid) => {
+                vibrate(30);
+                const currentTime = Date.now();
+                setProjects(prev => prev.map(p => {
+                    if (p.id !== pid) return p;
+                    if (p.isTimerRunning) {
+                        // Ставим на паузу: фиксируем накопленные секунды
+                        const added = p.lastStartedAt ? Math.max(0, Math.floor((currentTime - p.lastStartedAt) / 1000)) : 0;
+                        return {
+                            ...p,
+                            timeSpent: (p.timeSpent || 0) + added,
+                            isTimerRunning: false,
+                            lastStartedAt: null
+                        };
+                    } else {
+                        // Запускаем: запоминаем точное время старта
+                        return {
+                            ...p,
+                            isTimerRunning: true,
+                            lastStartedAt: currentTime
+                        };
+                    }
+                }));
+                setNow(currentTime);
+            };
+
+            // Переключение таймера конкретной детали (автоматически запускает и общий таймер, если он стоял)
+            const togglePartTimer = (pid, cid) => {
+                vibrate(30);
+                const currentTime = Date.now();
+                setProjects(prev => prev.map(p => {
+                    if (p.id !== pid) return p;
+                    
+                    let targetIsStarting = false;
+                    const updatedCounters = p.counters.map(c => {
+                        if (c.id !== cid) return c;
+                        if (c.isTimerRunning) {
+                            const added = c.lastStartedAt ? Math.max(0, Math.floor((currentTime - c.lastStartedAt) / 1000)) : 0;
+                            return {
+                                ...c,
+                                timeSpent: (c.timeSpent || 0) + added,
+                                isTimerRunning: false,
+                                lastStartedAt: null
+                            };
+                        } else {
+                            targetIsStarting = true;
+                            return {
+                                ...c,
+                                isTimerRunning: true,
+                                lastStartedAt: currentTime
+                            };
+                        }
+                    });
+
+                    // Если запустили таймер детали, а общий таймер проекта стоял — запускаем и его!
+                    let updatedProjectTimer = {
+                        isTimerRunning: p.isTimerRunning,
+                        lastStartedAt: p.lastStartedAt
+                    };
+                    if (targetIsStarting && !p.isTimerRunning) {
+                        updatedProjectTimer = {
+                            isTimerRunning: true,
+                            lastStartedAt: currentTime
+                        };
+                    }
+
+                    return {
+                        ...p,
+                        ...updatedProjectTimer,
+                        counters: updatedCounters
+                    };
+                }));
+                setNow(currentTime);
+            };
+
+            const showConfirm = (title, onConfirmAction) => {
+                vibrate(20);
+                setConfirmModal({
+                    isOpen: true,
+                    title,
+                    onConfirm: () => {
+                        onConfirmAction();
+                        setConfirmModal({ isOpen: false, title: '', onConfirm: null });
+                    }
+                });
+            };
+
+            const handleTrackEnded = () => {
+                if (playlist.length === 0) return;
+                if (loopMode === 'one') {
+                    if (audioRef.current) {
+                        audioRef.current.currentTime = 0;
+                        audioRef.current.play().catch(e => console.log(e));
+                    }
+                } else if (loopMode === 'all') {
+                    const nextIndex = (currentTrackIndex + 1) % playlist.length;
+                    playTrack(nextIndex);
+                } else {
+                    const nextIndex = currentTrackIndex + 1;
+                    if (nextIndex < playlist.length) {
+                        playTrack(nextIndex);
+                    } else {
+                        setIsPlaying(false);
+                    }
+                }
+            };
+
+            const playTrack = (index) => {
+                if (playlist.length === 0 || !playlist[index]) return;
+                setCurrentTrackIndex(index);
+                setIsPlaying(true);
+                setTimeout(() => {
+                    if (audioRef.current) {
+                        audioRef.current.src = playlist[index].url;
+                        audioRef.current.play().catch(err => console.log(err));
+                    }
+                }, 50);
+            };
+
+            const skipForward = () => {
+                if (playlist.length === 0) return;
+                playTrack((currentTrackIndex + 1) % playlist.length);
+            };
+
+            const skipBackward = () => {
+                if (playlist.length === 0) return;
+                playTrack((currentTrackIndex - 1 + playlist.length) % playlist.length);
+            };
+
+            const removeTrack = (id, index) => {
+                setPlaylist(prev => {
+                    const updated = prev.filter(t => t.id !== id);
+                    if (currentTrackIndex === index) {
+                        if (updated.length === 0) {
+                            setIsPlaying(false);
+                            if (audioRef.current) audioRef.current.src = "";
+                        } else {
+                            const nextIdx = index >= updated.length ? 0 : index;
+                            setCurrentTrackIndex(nextIdx);
+                            setTimeout(() => {
+                                if (audioRef.current && updated[nextIdx]) {
+                                    audioRef.current.src = updated[nextIdx].url;
+                                    if (isPlaying) audioRef.current.play().catch(e => console.log(e));
+                                }
+                            }, 50);
+                        }
+                    } else if (index < currentTrackIndex) {
+                        setCurrentTrackIndex(currentTrackIndex - 1);
+                    }
+                    return updated;
+                });
+            };
+
+            // Голосовое управление (доступно только в PRO)
+            useEffect(() => {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (!SpeechRecognition) return;
+                const rec = new SpeechRecognition();
+                rec.continuous = true;
+                rec.lang = 'ru-RU';
+
+                rec.onresult = (e) => {
+                    if (!proStatus.isPro) return;
+                    const text = e.results[e.results.length - 1][0].transcript.toLowerCase();
+                    const trigger = ['дальше', 'плюс', 'ряд', 'еще', 'ещё', 'добавь'].some(k => text.includes(k));
+                    
+                    if (trigger) {
+                        const activeProject = projectsRef.current.find(p => p.counters.some(c => !c.isFinished));
+                        if (activeProject) {
+                            const activeCounters = activeProject.counters.filter(c => !c.isFinished);
+                            const targetC = activeCounters[activeCounters.length - 1];
+                            if (targetC) {
+                                updateCount(activeProject.id, targetC.id, 1);
+                            }
+                        }
+                    }
+                };
+                rec.onend = () => { if (isListeningRef.current && proStatus.isPro) try { rec.start(); } catch(e) {} };
+                window.recognition = rec;
+            }, [proStatus.isPro]);
+
+            const toggleMic = () => {
+                if (!proStatus.isPro) {
+                    setIsProModalOpen(true);
+                    return;
+                }
+                if (!window.recognition) {
+                    showToast('Голосовой ввод не поддерживается');
+                    return;
+                }
+                if (isListening) { 
+                    try { window.recognition.stop(); } catch(e){} 
+                    setIsListening(false); 
+                } else { 
+                    try { window.recognition.start(); } catch(e){} 
+                    setIsListening(true); 
+                    showToast('🎙 Скажите «Дальше» или «Плюс»');
+                }
+            };
+
+            const updateCount = (pid, cid, delta) => {
+                vibrate(delta > 0 ? 35 : 20);
+                setProjects(prev => prev.map(p => {
+                    if (p.id === pid) {
+                        const newC = p.counters.map(c => {
+                            if (c.id === cid) {
+                                const val = Math.max(0, c.count + delta);
+                                
+                                // Проверка раппорта узора!
+                                if (delta > 0 && val > 0 && c.rapport > 0 && val % c.rapport === 0) {
+                                    vibrate([60, 50, 60]);
+                                    showToast(`✨ Раппорт завершён! (${val} ряд)`, 2500);
+                                    if (typeof confetti === 'function') {
+                                        confetti({ particleCount: 25, spread: 50, origin: { y: 0.75 } });
+                                    }
+                                } else if (delta > 0 && val > 0 && val % 10 === 0) {
+                                    showToast(`🔥 Уже ${val} рядов!`, 1400);
+                                    if (typeof confetti === 'function') {
+                                        confetti({ particleCount: 15, origin: { y: 0.8 } });
+                                    }
+                                }
+                                return { ...c, count: val };
+                            }
+                            return c;
+                        });
+                        return { ...p, counters: newC };
+                    }
+                    return p;
+                }));
+            };
+
+            const setRapportValue = (pid, cid, rapportVal) => {
+                setProjects(prev => prev.map(p => {
+                    if (p.id !== pid) return p;
+                    return {
+                        ...p,
+                        counters: p.counters.map(c => c.id === cid ? { ...c, rapport: Math.max(0, rapportVal) } : c)
+                    };
+                }));
+            };
+
+            const finishCounter = (pid, cid) => {
+                vibrate([40, 40, 80]);
+                const currentTime = Date.now();
+                setProjects(prev => prev.map(p => {
+                    if (p.id === pid) {
+                        return { 
+                            ...p, 
+                            counters: p.counters.map(c => {
+                                if (c.id !== cid) return c;
+                                const finalTime = getElapsedSeconds(c, currentTime);
+                                return { ...c, isFinished: true, isTimerRunning: false, lastStartedAt: null, timeSpent: finalTime };
+                            }) 
+                        };
+                    }
+                    return p;
+                }));
+                if (typeof confetti === 'function') {
+                    confetti({ particleCount: 40, spread: 70, origin: { y: 0.8 } });
+                }
+            };
+
+            const deletePart = (pid, cid) => {
+                showConfirm("Вы уверены, что хотите удалить эту деталь?", () => {
+                    setProjects(prev => prev.map(p => {
+                        if (p.id === pid) {
+                            return {
+                                ...p,
+                                counters: p.counters.filter(c => c.id !== cid)
+                            };
+                        }
+                        return p;
+                    }));
+                });
+            };
+
+            const addProject = () => {
+                if (!newProjName.trim()) return;
+                if (!proStatus.isPro && projects.length >= 2) {
+                    setIsModalOpen(false);
+                    setIsProModalOpen(true);
+                    return;
+                }
+
+                const newP = {
+                    id: Date.now(),
+                    name: newProjName.trim(),
+                    category: newProjCat,
+                    yarnInfo: newProjYarn.trim(),
+                    needleSize: newProjNeedles.trim(),
+                    timeSpent: 0,
+                    isTimerRunning: false,
+                    lastStartedAt: null,
+                    counters: [{ id: Date.now(), name: 'Основной этап', count: 0, isFinished: false, timeSpent: 0, isTimerRunning: false, lastStartedAt: null, rapport: 0 }]
+                };
+                setProjects(prev => [newP, ...prev]);
+                setNewProjName('');
+                setNewProjYarn('');
+                setNewProjNeedles('');
+                setIsModalOpen(false);
+                vibrate(40);
+            };
+
+            const updateProjectMeta = (pid, yarnInfo, needleSize) => {
+                setProjects(prev => prev.map(p => p.id === pid ? { ...p, yarnInfo, needleSize } : p));
+            };
+
+            const addPart = (pid, name) => {
+                if (!name.trim()) return;
+                vibrate(30);
+                setProjects(prev => prev.map(p => 
+                    p.id === pid ? { ...p, counters: [...p.counters, { id: Date.now(), name: name.trim(), count: 0, isFinished: false, timeSpent: 0, isTimerRunning: false, lastStartedAt: null, rapport: 0 }] } : p
+                ));
+            };
+
+            const deleteP = (id) => {
+                showConfirm("Удалить проект целиком со всеми деталями?", () => {
+                    setProjects(prev => prev.filter(p => p.id !== id));
+                });
+            };
+
+            const finishProject = (pid) => {
+                const project = projects.find(p => p.id === pid);
+                if (!project) return;
+                
+                showConfirm(`Завершить проект «${project.name}» и перенести в архив?`, () => {
+                    const currentTime = Date.now();
+                    const finalProjectTime = getElapsedSeconds(project, currentTime);
+                    const finalCounters = project.counters.map(c => ({
+                        ...c,
+                        isTimerRunning: false,
+                        lastStartedAt: null,
+                        timeSpent: getElapsedSeconds(c, currentTime)
+                    }));
+
+                    const finishedObj = {
+                        ...project,
+                        timeSpent: finalProjectTime,
+                        counters: finalCounters,
+                        isTimerRunning: false,
+                        lastStartedAt: null,
+                        completedAt: currentTime
+                    };
+                    setCompletedProjects(prev => [finishedObj, ...prev]);
+                    setProjects(prev => prev.filter(p => p.id !== pid));
+                    
+                    if (typeof confetti === 'function') {
+                        confetti({ particleCount: 120, spread: 100, origin: { y: 0.5 } });
+                    }
+                    showToast('🏆 Проект успешно завершен!', 2500);
+                });
+            };
+
+            const handleAudioUpload = (e) => {
+                if (!proStatus.isPro) {
+                    setIsProModalOpen(true);
+                    return;
+                }
+                const files = Array.from(e.target.files);
+                if (files.length > 0) {
+                    const newTracks = files.map(file => ({
+                        id: Date.now() + Math.random(),
+                        name: file.name,
+                        url: URL.createObjectURL(file)
+                    }));
+                    
+                    setPlaylist(prev => {
+                        const updated = [...prev, ...newTracks];
+                        if (prev.length === 0) {
+                            setCurrentTrackIndex(0);
+                            setIsPlaying(true);
+                            setTimeout(() => {
+                                if (audioRef.current) {
+                                    audioRef.current.src = newTracks[0].url;
+                                    audioRef.current.play().catch(err => console.log(err));
+                                }
+                            }, 50);
+                        }
+                        return updated;
+                    });
+                }
+                e.target.value = '';
+            };
+
+            const togglePlayback = () => {
+                if (!audioRef.current) return;
+                if (isPlaying) {
+                    audioRef.current.pause();
+                    setIsPlaying(false);
+                } else {
+                    audioRef.current.play().catch(err => console.log(err));
+                    setIsPlaying(true);
+                }
+            };
+
+            const toggleLoopMode = () => {
+                setLoopMode(prev => {
+                    if (prev === 'none') return 'all';
+                    if (prev === 'all') return 'one';
+                    return 'none';
+                });
+            };
+
+            const processPayment = (days, planName) => {
+                const expiresAt = Date.now() + (days * 24 * 60 * 60 * 1000);
+                setProStatus({
+                    isPro: true,
+                    expiresAt,
+                    plan: planName
+                });
+                setIsProModalOpen(false);
+                if (typeof confetti === 'function') {
+                    confetti({ particleCount: 100, spread: 90, origin: { y: 0.5 } });
+                }
+                showToast(`🎉 PRO активирован на ${planName}!`, 3000);
+            };
+
+            const formatTime = (s) => {
+                const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = s%60;
+                return `${h>0?h+':':''}${m < 10 && h > 0 ? '0' + m : m}:${sec < 10 ? '0' + sec : sec}`;
+            };
+
+            const formatDaysSpent = (totalSeconds) => {
+                const totalHours = totalSeconds / 3600;
+                const days = totalHours / 24;
+                if (days < 1) {
+                    return `${Math.round(totalHours * 10) / 10} ч.`;
+                }
+                return `${Math.round(days * 10) / 10} дн. (${Math.floor(totalHours)} ч.)`;
+            };
+
+            // Расчет плотности вязания
+            const calcStitchesPerCm = gaugeWidthSample > 0 ? gaugeStitchesSample / gaugeWidthSample : 0;
+            const calcRowsPerCm = gaugeHeightSample > 0 ? gaugeRowsSample / gaugeHeightSample : 0;
+            const targetStitchesNeeded = Math.round(desiredWidth * calcStitchesPerCm);
+            const targetRowsNeeded = Math.round(desiredHeight * calcRowsPerCm);
+
+            return (
+                <div className="min-h-screen max-w-md mx-auto flex flex-col pb-24 relative">
+                    
+                    <audio 
+                        ref={audioRef} 
+                        src={playlist[currentTrackIndex]?.url || null} 
+                        className="hidden" 
+                        onPlay={() => setIsPlaying(true)}
+                        onPause={() => setIsPlaying(false)}
+                        onEnded={handleTrackEnded}
+                        autoPlay
+                    />
+
+                    {/* HEADER */}
+                    <header className="sticky top-0 z-50 glass px-4 py-4 flex justify-between items-center border-b border-rose-100 shadow-sm">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-2xl flex-shrink-0">🧶</span>
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-1">
+                                    <h1 className="text-lg font-black text-rose-600 leading-none tracking-tighter truncate">Вязалочка PRO</h1>
+                                    {proStatus.isPro && (
+                                        <span className="bg-amber-400 text-amber-950 text-[8px] font-black px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-sm flex-shrink-0">
+                                            <Icons.Crown /> PRO
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-[9px] font-bold text-rose-400 uppercase mt-1 tracking-wider flex items-center gap-1 truncate">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0"></span> 
+                                    {proStatus.isPro ? `До ${new Date(proStatus.expiresAt).toLocaleDateString()}` : 'Фоновый таймер активен'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-1.5 items-center flex-shrink-0">
+                            {/* Кнопка удержания экрана */}
+                            <button 
+                                onClick={toggleWakeLock}
+                                className={`p-2.5 rounded-full transition-all border ${wakeLockActive ? 'bg-amber-400 text-amber-950 border-amber-500 shadow-md' : 'bg-white text-gray-400 border-rose-100 shadow-sm'}`}
+                                title="Не гасить экран во время вязания"
+                            >
+                                <Icons.Sun />
+                            </button>
+
+                            <button 
+                                onClick={() => {
+                                    if (!proStatus.isPro) { setIsProModalOpen(true); return; }
+                                    setIsGaugeModalOpen(true);
+                                }}
+                                className={`p-2.5 rounded-full transition-all border relative ${isGaugeModalOpen ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-rose-400 border-rose-100 shadow-sm'}`}
+                                title="Калькулятор плотности (PRO)"
+                            >
+                                <Icons.Calculator />
+                                {!proStatus.isPro && <span className="absolute -top-1 -right-1 text-[10px]">🔒</span>}
+                            </button>
+
+                            <button 
+                                onClick={() => setIsArchiveModalOpen(true)}
+                                className="p-2.5 rounded-full bg-white text-rose-500 border border-rose-100 shadow-sm font-black text-xs flex items-center gap-0.5"
+                                title="Архив проектов"
+                            >
+                                🏆 <span className="text-[10px]">{completedProjects.length}</span>
+                            </button>
+
+                            <button 
+                                onClick={() => {
+                                    if (!proStatus.isPro) { setIsProModalOpen(true); return; }
+                                    setIsPlayerOpen(!isPlayerOpen);
+                                }}
+                                className={`p-2.5 rounded-full transition-all border relative ${isPlayerOpen ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-rose-400 border-rose-100 shadow-sm'}`}
+                                title="Музыкальный плеер (PRO)"
+                            >
+                                <Icons.Music />
+                                {!proStatus.isPro && <span className="absolute -top-1 -right-1 text-[10px]">🔒</span>}
+                                {isPlaying && proStatus.isPro && (
+                                    <span className="absolute top-0.5 right-0.5 flex h-2 w-2">
+                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600"></span>
+                                    </span>
+                                )}
+                            </button>
+
+                            <button 
+                                onClick={toggleMic} 
+                                className={`p-2.5 rounded-full transition-all duration-300 relative ${isListening ? 'mic-active' : 'bg-white text-rose-400 border border-rose-100 shadow-sm'}`}
+                                title="Голосовой режим (PRO)"
+                            >
+                                <Icons.Mic />
+                                {!proStatus.isPro && <span className="absolute -top-1 -right-1 text-[10px]">🔒</span>}
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* PLAYER PANEL (PRO) */}
+                    {isPlayerOpen && proStatus.isPro && (
+                        <div className="sticky top-[72px] z-40 bg-white border-b border-rose-100 p-5 shadow-lg">
+                            <div className="flex flex-col gap-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest flex items-center gap-1"><Icons.Crown /> Музыкальный плеер PRO</span>
+                                    <button onClick={() => setIsPlayerOpen(false)} className="text-rose-500 font-bold text-xs">Скрыть</button>
+                                </div>
+                                
+                                <div className="bg-rose-50/50 border border-rose-100 rounded-3xl p-4">
+                                    {playlist.length > 0 ? (
+                                        <div className="space-y-3">
+                                            <div className="flex items-center gap-2 justify-between">
+                                                <div className="flex gap-2">
+                                                    <button onClick={skipBackward} className="p-2 bg-white text-rose-600 rounded-xl border border-rose-100"><Icons.SkipBack /></button>
+                                                    <button onClick={togglePlayback} className="w-10 h-10 bg-rose-600 text-white rounded-xl flex items-center justify-center shadow-lg">
+                                                        {isPlaying ? <Icons.Pause /> : <Icons.Play />}
+                                                    </button>
+                                                    <button onClick={skipForward} className="p-2 bg-white text-rose-600 rounded-xl border border-rose-100"><Icons.SkipForward /></button>
+                                                </div>
+                                                <button onClick={toggleLoopMode} className={`p-2 px-3 rounded-xl border font-bold text-[10px] tracking-wider transition-all flex items-center gap-1 ${loopMode !== 'none' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-rose-400 border-rose-100'}`}>
+                                                    <Icons.Loop /> {loopMode === 'none' ? 'БЕЗ ПОВТОРА' : loopMode === 'all' ? 'ПОВТОР: ВСЕ' : 'ПОВТОР: ОДИН'}
+                                                </button>
+                                            </div>
+
+                                            <div className="p-3 bg-white rounded-2xl border border-rose-50 flex items-center justify-between">
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-xs font-black text-rose-600 truncate">▶ {playlist[currentTrackIndex]?.name}</p>
+                                                </div>
+                                            </div>
+
+                                            <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1 mt-2 border-t border-rose-100 pt-3">
+                                                {playlist.map((track, idx) => (
+                                                    <div key={track.id} className={`flex items-center justify-between p-2 rounded-xl text-xs ${idx === currentTrackIndex ? 'bg-rose-100/70 font-bold text-rose-700' : 'bg-white/60 text-gray-600'}`}>
+                                                        <span onClick={() => playTrack(idx)} className="flex-1 truncate cursor-pointer pr-2">{idx + 1}. {track.name}</span>
+                                                        <button onClick={() => removeTrack(track.id, idx)} className="text-gray-300 hover:text-rose-600 p-1">✕</button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="text-center py-4 text-xs font-bold text-rose-400">Плейлист пуст. Добавьте треки! 👇</div>
+                                    )}
+
+                                    <label className="mt-3 flex items-center justify-center bg-white border-2 border-dashed border-rose-200 rounded-2xl p-4 hover:bg-rose-50 transition cursor-pointer">
+                                        <span className="text-xl mr-2">🎶</span>
+                                        <span className="text-xs font-black text-rose-500 uppercase tracking-wider">Выбрать аудиофайлы</span>
+                                        <input type="file" accept={ALLOWED_FORMATS} className="hidden" onChange={handleAudioUpload} multiple />
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {feedback && <div className="pop-up">{feedback}</div>}
+
+                    {/* MAIN LIST */}
+                    <main className="p-4 space-y-6">
+                        {!proStatus.isPro && (
+                            <div 
+                                onClick={() => setIsProModalOpen(true)}
+                                className="bg-gradient-to-r from-rose-500 to-pink-600 rounded-[30px] p-5 text-white shadow-lg cursor-pointer transform active:scale-95 transition flex items-center justify-between"
+                            >
+                                <div>
+                                    <div className="flex items-center gap-1.5 font-black text-xs uppercase tracking-wider mb-1 bg-white/20 px-2.5 py-0.5 rounded-full w-max">
+                                        <Icons.Crown /> Лимит бесплатной версии
+                                    </div>
+                                    <p className="text-sm font-bold opacity-90">Доступно проектов: {projects.length}/2. Откройте безлимит и PRO-функции!</p>
+                                </div>
+                                <div className="bg-white text-rose-600 p-3 rounded-2xl font-black text-xs shadow-md flex-shrink-0 ml-2">
+                                    Узнать →
+                                </div>
+                            </div>
+                        )}
+
+                        {projects.length === 0 && (
+                            <div className="text-center py-16 px-6 bg-white/60 rounded-[40px] border-2 border-dashed border-rose-200">
+                                <div className="text-5xl mb-3">🧶</div>
+                                <h3 className="text-lg font-black text-gray-700 mb-1">Пока нет активных проектов</h3>
+                                <p className="text-xs text-gray-400 font-bold mb-5">Нажмите на розовую кнопку «+» внизу, чтобы начать считать ряды и время вязания!</p>
+                            </div>
+                        )}
+
+                        {projects.map(p => {
+                            const activeRows = p.counters.filter(c => !c.isFinished).reduce((a, b) => a + b.count, 0);
+                            const finishedC = p.counters.filter(c => c.isFinished);
+                            const activeC = p.counters.filter(c => !c.isFinished);
+                            
+                            // Точное время проекта в реальном времени (даже после сна экрана)
+                            const projectLiveSeconds = getElapsedSeconds(p, now);
+
+                            return (
+                                <div key={p.id} className="card-anim bg-white rounded-[40px] shadow-xl shadow-rose-200/20 border-2 border-rose-50 overflow-hidden">
+                                    <div className="p-6 bg-rose-50/40 border-b border-rose-50">
+                                        <div className="flex justify-between items-start mb-2">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="text-[10px] font-black bg-white text-rose-500 px-3 py-1 rounded-full border border-rose-100 uppercase">
+                                                    {CATEGORIES.find(c => c.id === p.category)?.icon || '✨'} {CATEGORIES.find(c => c.id === p.category)?.label || 'Проект'}
+                                                </span>
+                                                <button 
+                                                    onClick={() => toggleProjectTimer(p.id)} 
+                                                    className={`flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-black border transition-all ${p.isTimerRunning ? 'bg-rose-500 text-white border-rose-500 timer-blink shadow-sm' : 'bg-white text-gray-500 border-gray-200 shadow-sm'}`}
+                                                >
+                                                    {p.isTimerRunning ? <Icons.Pause /> : <Icons.Play />} 
+                                                    <span className="ml-1 uppercase tracking-tighter">ОБЩИЙ:</span> {formatTime(projectLiveSeconds)}
+                                                </button>
+                                            </div>
+                                            <div className="flex items-center gap-1">
+                                                <button 
+                                                    onClick={() => setEditingNoteId(editingNoteId === p.id ? null : p.id)} 
+                                                    className={`p-2 rounded-full transition-colors ${editingNoteId === p.id || p.yarnInfo || p.needleSize ? 'text-rose-500 bg-rose-100/60' : 'text-rose-300 hover:text-rose-600'}`} 
+                                                    title="Заметки о пряже и спицах"
+                                                >
+                                                    <Icons.Note />
+                                                </button>
+                                                <button onClick={() => deleteP(p.id)} className="text-rose-300 hover:text-rose-600 transition-colors p-2" title="Удалить">
+                                                    <Icons.Trash />
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex justify-between items-end">
+                                            <div className="max-w-[65%]">
+                                                <h2 className="text-2xl font-black text-gray-800 leading-tight tracking-tight">{p.name}</h2>
+                                                {(p.yarnInfo || p.needleSize) && editingNoteId !== p.id && (
+                                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                                        {p.needleSize && (
+                                                            <span className="text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-lg">
+                                                                🥢 Спицы: {p.needleSize}
+                                                            </span>
+                                                        )}
+                                                        {p.yarnInfo && (
+                                                            <span className="text-[10px] font-extrabold bg-purple-50 text-purple-800 border border-purple-200 px-2.5 py-0.5 rounded-lg truncate max-w-full">
+                                                                🧶 {p.yarnInfo}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="text-right">
+                                                <div className="text-2xl font-black text-rose-600">{activeRows}</div>
+                                                <p className="text-[9px] font-black text-rose-300 uppercase tracking-widest">Рядов в работе</p>
+                                            </div>
+                                        </div>
+
+                                        {/* Блок редактирования заметок о пряже и спицах */}
+                                        {editingNoteId === p.id && (
+                                            <div className="mt-4 pt-3 border-t border-rose-100 grid grid-cols-2 gap-2 animate-in fade-in">
+                                                <div>
+                                                    <label className="text-[9px] font-black text-rose-400 uppercase">Размер спиц / крючка</label>
+                                                    <input 
+                                                        type="text"
+                                                        value={p.needleSize}
+                                                        onChange={(e) => updateProjectMeta(p.id, p.yarnInfo, e.target.value)}
+                                                        placeholder="Напр. №3.5"
+                                                        className="w-full bg-white border border-rose-200 rounded-xl px-3 py-1.5 text-xs font-bold outline-none mt-0.5"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="text-[9px] font-black text-rose-400 uppercase">Пряжа / Цвет</label>
+                                                    <input 
+                                                        type="text"
+                                                        value={p.yarnInfo}
+                                                        onChange={(e) => updateProjectMeta(p.id, e.target.value, p.needleSize)}
+                                                        placeholder="Меринос 100%, лот 42"
+                                                        className="w-full bg-white border border-rose-200 rounded-xl px-3 py-1.5 text-xs font-bold outline-none mt-0.5"
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="p-6 space-y-5">
+                                        {activeC.map(c => {
+                                            const partLiveSeconds = getElapsedSeconds(c, now);
+                                            const rapportProgress = c.rapport > 0 ? (c.count % c.rapport) : 0;
+
+                                            return (
+                                                <div key={c.id} className="bg-gray-50/80 rounded-3xl p-5 border border-gray-100">
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">{c.name}</p>
+                                                            <button onClick={() => deletePart(p.id, c.id)} className="text-gray-300 hover:text-rose-500 transition-colors p-1"><Icons.TrashMini /></button>
+                                                        </div>
+                                                        
+                                                        <button
+                                                            onClick={() => togglePartTimer(p.id, c.id)}
+                                                            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all ${c.isTimerRunning ? 'bg-rose-600 text-white border-rose-600 timer-blink shadow-sm' : 'bg-white text-rose-500 border-rose-100'}`}
+                                                        >
+                                                            <Icons.Clock />
+                                                            <span className="ml-0.5 tracking-tighter">{formatTime(partLiveSeconds)}</span>
+                                                            {c.isTimerRunning ? <span className="ml-1">⏸</span> : <span className="ml-1">▶</span>}
+                                                        </button>
+                                                    </div>
+
+                                                    {/* Настройка и индикатор раппорта узора */}
+                                                    <div className="flex items-center justify-between bg-white px-3 py-2 rounded-2xl border border-gray-100 mb-3">
+                                                        <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-gray-500">
+                                                            <span className="text-rose-500"><Icons.Repeat /></span>
+                                                            <span>Раппорт узора:</span>
+                                                        </div>
+                                                        <div className="flex items-center gap-1.5">
+                                                            {c.rapport > 0 ? (
+                                                                <>
+                                                                    <span className="text-[10px] font-black bg-rose-100 text-rose-700 px-2 py-0.5 rounded-lg">
+                                                                        Ряд {rapportProgress === 0 && c.count > 0 ? c.rapport : rapportProgress} из {c.rapport}
+                                                                    </span>
+                                                                    <button 
+                                                                        onClick={() => setRapportValue(p.id, c.id, 0)}
+                                                                        className="text-[10px] font-bold text-gray-400 hover:text-rose-500 px-1"
+                                                                        title="Сбросить раппорт"
+                                                                    >
+                                                                        ✕
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <div className="flex gap-1">
+                                                                    {[4, 6, 8, 12].map(num => (
+                                                                        <button 
+                                                                            key={num}
+                                                                            onClick={() => setRapportValue(p.id, c.id, num)}
+                                                                            className="text-[9px] font-black bg-gray-100 hover:bg-rose-100 text-gray-600 hover:text-rose-600 px-2 py-0.5 rounded-md transition"
+                                                                        >
+                                                                            {num} р.
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex justify-between items-center mb-4">
+                                                        <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Связано рядов</span>
+                                                        <div className="text-4xl font-black text-rose-600 tabular-nums">{c.count}</div>
+                                                    </div>
+
+                                                    <div className="flex gap-2 mb-4">
+                                                        <button onClick={() => updateCount(p.id, c.id, -1)} className="w-14 h-14 bg-white rounded-2xl border border-gray-200 text-gray-500 font-bold active:bg-gray-100 transition shadow-sm text-2xl flex items-center justify-center">−</button>
+                                                        <button onClick={() => updateCount(p.id, c.id, 2)} className="flex-1 h-14 bg-rose-100 text-rose-600 rounded-2xl font-black text-[11px] border-2 border-rose-200 active:scale-95 transition uppercase tracking-widest">+2 ряда</button>
+                                                        <button onClick={() => updateCount(p.id, c.id, 1)} className="w-16 h-14 bg-rose-600 text-white rounded-2xl font-bold flex items-center justify-center active:scale-95 transition shadow-lg shadow-rose-200"><Icons.Plus /></button>
+                                                    </div>
+
+                                                    <button onClick={() => finishCounter(p.id, c.id)} className="w-full py-3 bg-white border border-rose-100 rounded-xl text-[10px] font-black text-rose-400 uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-rose-50 transition">
+                                                        <Icons.Check /> Закончить деталь
+                                                    </button>
+                                                </div>
+                                            );
+                                        })}
+
+                                        <AddPartForm projectId={p.id} onAdd={addPart} />
+
+                                        {finishedC.length > 0 && (
+                                            <div className="mt-6 pt-6 border-t border-dashed border-gray-200">
+                                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Завершенные детали:</p>
+                                                <div className="space-y-2">
+                                                    {finishedC.map(fc => (
+                                                        <div key={fc.id} className="flex justify-between items-center bg-gray-50/60 px-4 py-2.5 rounded-2xl border border-gray-100">
+                                                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                                <span className="text-emerald-500 flex-shrink-0"><Icons.Check /></span>
+                                                                <span className="text-xs font-bold text-gray-600 truncate">{fc.name}</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-3 ml-2 flex-shrink-0">
+                                                                <div className="text-right">
+                                                                    <p className="text-xs font-black text-gray-500">{fc.count} ряд.</p>
+                                                                    <p className="text-[9px] font-bold text-gray-400 uppercase flex items-center gap-0.5 justify-end"><Icons.Clock /> {formatTime(fc.timeSpent || 0)}</p>
+                                                                </div>
+                                                                <button onClick={() => deletePart(p.id, fc.id)} className="text-gray-300 hover:text-rose-500 transition-colors p-1">✕</button>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <div className="pt-3">
+                                            <button 
+                                                onClick={() => finishProject(p.id)}
+                                                className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-200 flex items-center justify-center gap-2 transition active:scale-98"
+                                            >
+                                                🏆 Закончить проект целиком
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </main>
+
+                    {/* КНОПКА СОЗДАНИЯ */}
+                    <button onClick={() => setIsModalOpen(true)} className="fixed bottom-8 right-8 w-16 h-16 bg-rose-600 text-white rounded-full shadow-2xl flex items-center justify-center active:scale-90 transition-transform z-40 border-4 border-white shadow-rose-300">
+                        <Icons.Plus />
+                    </button>
+
+                    {/* МОДАЛКА КАЛЬКУЛЯТОРА ПЛОТНОСТИ (PRO) */}
+                    {isGaugeModalOpen && proStatus.isPro && (
+                        <div className="fixed inset-0 z-[125] flex items-center justify-center p-4 bg-rose-950/60 backdrop-blur-md">
+                            <div className="bg-white w-full max-w-md rounded-[40px] p-6 shadow-2xl card-anim border border-amber-200 max-h-[90vh] flex flex-col">
+                                <div className="text-center mb-4 flex-shrink-0">
+                                    <div className="w-14 h-14 bg-amber-100 text-amber-600 rounded-3xl mx-auto flex items-center justify-center mb-2 shadow-inner text-2xl">
+                                        📐
+                                    </div>
+                                    <h2 className="text-2xl font-black text-gray-800 tracking-tight">Калькулятор плотности</h2>
+                                    <p className="text-xs text-gray-400 font-bold mt-1">Рассчитайте точное количество петель и рядов</p>
+                                </div>
+
+                                <div className="overflow-y-auto space-y-4 pr-1 flex-1 text-left">
+                                    <div className="bg-rose-50/50 p-4 rounded-3xl border border-rose-100 space-y-3">
+                                        <p className="text-xs font-black text-rose-600 uppercase tracking-wider">1. Параметры вашего образца</p>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-400 uppercase">Петель в образце</label>
+                                                <input 
+                                                    type="number" 
+                                                    value={gaugeStitchesSample} 
+                                                    onChange={e => setGaugeStitchesSample(Number(e.target.value))}
+                                                    className="w-full bg-white border border-rose-200 rounded-2xl p-2.5 font-black text-sm outline-none text-rose-600 mt-1"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-400 uppercase">Ширина образца (см)</label>
+                                                <input 
+                                                    type="number" 
+                                                    value={gaugeWidthSample} 
+                                                    onChange={e => setGaugeWidthSample(Number(e.target.value))}
+                                                    className="w-full bg-white border border-rose-200 rounded-2xl p-2.5 font-black text-sm outline-none text-rose-600 mt-1"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-400 uppercase">Рядов в образце</label>
+                                                <input 
+                                                    type="number" 
+                                                    value={gaugeRowsSample} 
+                                                    onChange={e => setGaugeRowsSample(Number(e.target.value))}
+                                                    className="w-full bg-white border border-rose-200 rounded-2xl p-2.5 font-black text-sm outline-none text-rose-600 mt-1"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-400 uppercase">Высота образца (см)</label>
+                                                <input 
+                                                    type="number" 
+                                                    value={gaugeHeightSample} 
+                                                    onChange={e => setGaugeHeightSample(Number(e.target.value))}
+                                                    className="w-full bg-white border border-rose-200 rounded-2xl p-2.5 font-black text-sm outline-none text-rose-600 mt-1"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-amber-50/50 p-4 rounded-3xl border border-amber-100 space-y-3">
+                                        <p className="text-xs font-black text-amber-700 uppercase tracking-wider">2. Желаемые размеры изделия</p>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-400 uppercase">Ширина (см)</label>
+                                                <input 
+                                                    type="number" 
+                                                    value={desiredWidth} 
+                                                    onChange={e => setDesiredWidth(Number(e.target.value))}
+                                                    className="w-full bg-white border border-amber-200 rounded-2xl p-2.5 font-black text-sm outline-none text-amber-800 mt-1"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-gray-400 uppercase">Высота (см)</label>
+                                                <input 
+                                                    type="number" 
+                                                    value={desiredHeight} 
+                                                    onChange={e => setDesiredHeight(Number(e.target.value))}
+                                                    className="w-full bg-white border border-amber-200 rounded-2xl p-2.5 font-black text-sm outline-none text-amber-800 mt-1"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-3xl text-center space-y-2">
+                                        <p className="text-[10px] font-black text-emerald-700 uppercase tracking-widest">Результат расчета:</p>
+                                        <div className="grid grid-cols-2 gap-2 pt-1">
+                                            <div className="bg-white p-3 rounded-2xl border border-emerald-100">
+                                                <p className="text-[9px] font-bold text-gray-400 uppercase">Набрать петель</p>
+                                                <p className="text-xl font-black text-emerald-600 mt-1">{targetStitchesNeeded} п.</p>
+                                            </div>
+                                            <div className="bg-white p-3 rounded-2xl border border-emerald-100">
+                                                <p className="text-[9px] font-bold text-gray-400 uppercase">Связать рядов</p>
+                                                <p className="text-xl font-black text-rose-600 mt-1">{targetRowsNeeded} р.</p>
+                                            </div>
+                                        </div>
+                                        <p className="text-[9px] text-gray-400 italic pt-1">Плотность: {calcStitchesPerCm.toFixed(2)} п/см | {calcRowsPerCm.toFixed(2)} р/см</p>
+                                    </div>
+                                </div>
+
+                                <button 
+                                    onClick={() => setIsGaugeModalOpen(false)}
+                                    className="w-full mt-4 py-3 bg-gray-100 text-gray-500 rounded-2xl font-bold text-xs uppercase tracking-wider flex-shrink-0"
+                                >
+                                    Закрыть
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* МОДАЛКА АРХИВА И СТАТИСТИКИ ЗАВЕРШЕННЫХ ПРОЕКТОВ */}
+                    {isArchiveModalOpen && (
+                        <div className="fixed inset-0 z-[125] flex items-center justify-center p-4 bg-rose-950/60 backdrop-blur-md">
+                            <div className="bg-white w-full max-w-md rounded-[40px] p-6 shadow-2xl card-anim border border-rose-100 max-h-[90vh] flex flex-col">
+                                <div className="text-center mb-4 flex-shrink-0">
+                                    <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-3xl mx-auto flex items-center justify-center mb-2 shadow-inner text-2xl">
+                                        🏆
+                                    </div>
+                                    <h2 className="text-2xl font-black text-gray-800 tracking-tight">Мои завершённые проекты</h2>
+                                    <p className="text-xs text-gray-400 font-bold mt-1">Всего побед в вязании: {completedProjects.length}</p>
+                                </div>
+
+                                <div className="overflow-y-auto space-y-3 pr-1 flex-1">
+                                    {completedProjects.length > 0 ? (
+                                        completedProjects.map(cp => {
+                                            const totalRows = cp.counters.reduce((acc, c) => acc + c.count, 0);
+                                            const totalSec = cp.timeSpent || 0;
+                                            return (
+                                                <div key={cp.id} className="bg-emerald-50/50 border border-emerald-100 rounded-3xl p-4 shadow-sm">
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <span className="text-[10px] font-black bg-white text-emerald-600 px-3 py-1 rounded-full border border-emerald-200 uppercase">
+                                                            {CATEGORIES.find(c => c.id === cp.category)?.icon || '✨'} {CATEGORIES.find(c => c.id === cp.category)?.label || 'Проект'}
+                                                        </span>
+                                                        <span className="text-[10px] font-bold text-gray-400">
+                                                            {new Date(cp.completedAt).toLocaleDateString()}
+                                                        </span>
+                                                    </div>
+                                                    <h3 className="text-lg font-black text-gray-800 mb-3">{cp.name}</h3>
+                                                    
+                                                    <div className="grid grid-cols-3 gap-2 bg-white p-3 rounded-2xl border border-emerald-100 text-center">
+                                                        <div>
+                                                            <p className="text-[9px] font-black text-gray-300 uppercase">Время</p>
+                                                            <p className="text-xs font-black text-gray-700 mt-0.5">{formatTime(totalSec)}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-[9px] font-black text-gray-300 uppercase">Дней</p>
+                                                            <p className="text-xs font-black text-emerald-600 mt-0.5">{formatDaysSpent(totalSec)}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-[9px] font-black text-gray-300 uppercase">Рядов</p>
+                                                            <p className="text-xs font-black text-rose-600 mt-0.5">{totalRows}</p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })
+                                    ) : (
+                                        <div className="text-center py-12 text-gray-400 font-bold text-xs">
+                                            Пока нет завершённых проектов. Закончите свой первый проект, чтобы увидеть подробную статистику! ✨
+                                        </div>
+                                    )}
+                                </div>
+
+                                <button 
+                                    onClick={() => setIsArchiveModalOpen(false)}
+                                    className="w-full mt-4 py-3 bg-gray-100 text-gray-500 rounded-2xl font-bold text-xs uppercase tracking-wider flex-shrink-0"
+                                >
+                                    Закрыть
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* МОДАЛКА ОПЛАТЫ PRO */}
+                    {isProModalOpen && (
+                        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-rose-950/60 backdrop-blur-md">
+                            <div className="bg-white w-full max-w-sm rounded-[40px] p-6 shadow-2xl card-anim border border-amber-200">
+                                <div className="text-center mb-6">
+                                    <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-3xl mx-auto flex items-center justify-center mb-3 shadow-inner">
+                                        <Icons.Crown />
+                                    </div>
+                                    <h2 className="text-2xl font-black text-gray-800 tracking-tight">Вязалочка PRO ✨</h2>
+                                    <p className="text-xs text-gray-400 font-bold mt-1">Откройте калькулятор плотности, голосовое управление, плеер и безлимит проектов!</p>
+                                </div>
+
+                                <div className="space-y-3 mb-6">
+                                    <div 
+                                        onClick={() => processPayment(1, '1 день (Турбо)')}
+                                        className="p-4 rounded-3xl border-2 border-rose-100 hover:border-rose-500 hover:bg-rose-50/50 transition cursor-pointer flex justify-between items-center group"
+                                    >
+                                        <div>
+                                            <p className="font-black text-sm text-gray-800 group-hover:text-rose-600">⚡ 1 день</p>
+                                            <p className="text-[10px] text-gray-400 font-bold uppercase">Идеально на выходные</p>
+                                        </div>
+                                        <div className="text-right">
+                                            <span className="text-lg font-black text-rose-600">99 ₽</span>
+                                        </div>
+                                    </div>
+
+                                    <div 
+                                        onClick={() => processPayment(7, '7 дней (Неделя)')}
+                                        className="p-4 rounded-3xl border-2 border-rose-100 hover:border-rose-500 hover:bg-rose-50/50 transition cursor-pointer flex justify-between items-center group"
+                                    >
+                                        <div>
+                                            <p className="font-black text-sm text-gray-800 group-hover:text-rose-600">🧶 7 дней</p>
+                                            <p className="text-[10px] text-gray-400 font-bold uppercase">Хит для больших изделий</p>
+                                        </div>
+                                        <div className="text-right">
+                                            <span className="text-lg font-black text-rose-600">299 ₽</span>
+                                        </div>
+                                    </div>
+
+                                    <div 
+                                        onClick={() => processPayment(30, '30 дней (Месяц)')}
+                                        className="p-4 rounded-3xl border-2 border-amber-300 bg-amber-50/50 hover:bg-amber-100/50 transition cursor-pointer flex justify-between items-center relative overflow-hidden group shadow-sm"
+                                    >
+                                        <span className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-black px-3 py-1 rounded-bl-xl uppercase tracking-wider">Выгода 30%</span>
+                                        <div>
+                                            <p className="font-black text-sm text-amber-900">👑 30 дней</p>
+                                            <p className="text-[10px] text-amber-700 font-bold uppercase">Для настоящих мастериц</p>
+                                        </div>
+                                        <div className="text-right">
+                                            <span className="text-lg font-black text-amber-800">699 ₽</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button 
+                                    onClick={() => setIsProModalOpen(false)}
+                                    className="w-full py-3 bg-gray-100 text-gray-500 rounded-2xl font-bold text-xs uppercase tracking-wider"
+                                >
+                                    Закрыть
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ДИАЛОГ ПОДТВЕРЖДЕНИЯ */}
+                    {confirmModal.isOpen && (
+                        <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-rose-950/40 backdrop-blur-sm">
+                            <div className="bg-white w-full max-w-xs rounded-[30px] p-6 shadow-2xl text-center card-anim border border-rose-100">
+                                <p className="text-lg font-black text-gray-800 mb-6 leading-snug">{confirmModal.title}</p>
+                                <div className="flex gap-3">
+                                    <button onClick={() => setConfirmModal({ isOpen: false, title: '', onConfirm: null })} className="flex-1 py-3 bg-gray-100 text-gray-500 rounded-2xl font-bold">Отмена</button>
+                                    <button onClick={confirmModal.onConfirm} className="flex-1 py-3 bg-rose-600 text-white rounded-2xl font-bold shadow-lg shadow-rose-200">Подтвердить</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* МОДАЛКА СОЗДАНИЯ ПРОЕКТА */}
+                    {isModalOpen && (
+                        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4 bg-rose-950/40 backdrop-blur-sm">
+                            <div className="bg-white w-full max-w-sm rounded-[40px] p-7 shadow-2xl max-h-[90vh] overflow-y-auto">
+                                <h2 className="text-2xl font-black text-gray-800 mb-4 flex items-center gap-2">Новый проект 🧶</h2>
+                                <input 
+                                    value={newProjName}
+                                    onChange={(e) => setNewProjName(e.target.value)}
+                                    className="w-full bg-gray-50 border-2 border-gray-100 focus:border-rose-500 rounded-3xl p-4 mb-3 outline-none font-black text-base" 
+                                    placeholder="Название (напр. Свитер мужу)" 
+                                    autoFocus 
+                                />
+                                
+                                <div className="grid grid-cols-2 gap-2 mb-4">
+                                    <input 
+                                        value={newProjNeedles}
+                                        onChange={(e) => setNewProjNeedles(e.target.value)}
+                                        className="w-full bg-gray-50 border border-gray-200 focus:border-rose-400 rounded-2xl px-3.5 py-2.5 outline-none font-bold text-xs" 
+                                        placeholder="Спицы (напр. №4)" 
+                                    />
+                                    <input 
+                                        value={newProjYarn}
+                                        onChange={(e) => setNewProjYarn(e.target.value)}
+                                        className="w-full bg-gray-50 border border-gray-200 focus:border-rose-400 rounded-2xl px-3.5 py-2.5 outline-none font-bold text-xs" 
+                                        placeholder="Пряжа / цвет" 
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-2 mb-6">
+                                    {CATEGORIES.map(c => (
+                                        <button 
+                                            key={c.id} 
+                                            onClick={() => setNewProjCat(c.id)} 
+                                            className={`p-3 rounded-2xl border-2 transition flex flex-col items-center gap-1 text-xs font-bold ${newProjCat === c.id ? 'border-rose-500 bg-rose-50 text-rose-700' : 'border-gray-100 text-gray-600'}`}
+                                        >
+                                            <span className="text-xl">{c.icon}</span>
+                                            {c.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="flex gap-3">
+                                    <button onClick={() => setIsModalOpen(false)} className="flex-1 py-3.5 font-black text-gray-400 uppercase text-xs">Отмена</button>
+                                    <button onClick={addProject} className="flex-1 py-3.5 bg-rose-600 text-white rounded-3xl font-black shadow-lg shadow-rose-200 uppercase text-xs tracking-widest">Создать</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const AddPartForm = ({ projectId, onAdd }) => {
+            const [partName, setPartName] = useState('');
+            return (
+                <div className="flex gap-2 pt-2">
+                    <input 
+                        value={partName}
+                        onChange={(e) => setPartName(e.target.value)}
+                        className="flex-1 bg-white border-2 border-gray-100 rounded-2xl px-4 py-3 text-sm outline-none focus:border-rose-300 font-bold transition-all" 
+                        placeholder="Новая деталь (напр. Рукав 2)" 
+                    />
+                    <button 
+                        onClick={() => {
+                            if (partName.trim()) {
+                                onAdd(projectId, partName);
+                                setPartName('');
+                            }
+                        }} 
+                        className="bg-gray-800 text-white px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest"
+                    >
+                        + Часть
+                    </button>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
